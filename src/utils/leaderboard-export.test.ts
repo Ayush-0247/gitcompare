@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { computeLeaderboardRanks } from '@/lib/leaderboard-actions';
 import type { LeaderboardEntry } from '@/types/analytics';
 import {
   downloadTextFile,
@@ -73,6 +74,37 @@ describe('toLeaderboardExportRows', () => {
     ]);
     expect('rank' in first).toBe(false);
     expect(toLeaderboardExportRows([])).toEqual([]);
+  });
+});
+
+describe('exports with leaderboard ranks', () => {
+  // Ascending by score, the way the page passes entries after the sort direction is flipped.
+  const ascending = [
+    makeEntry({ username: 'carol', score: 10 }),
+    makeEntry({ username: 'Alice', score: 50 }),
+    makeEntry({ username: 'bob', score: 50 }),
+    makeEntry({ username: 'dave', score: 90 }),
+  ];
+  const ranks = computeLeaderboardRanks(ascending, 'score');
+
+  it('keeps the displayed ranks for ascending order and ties', () => {
+    expect(toLeaderboardExportRows(ascending, ranks).map(({ rank }) => rank)).toEqual([4, 2, 2, 1]);
+  });
+
+  it('writes the ranks to CSV and JSON', () => {
+    const csvRanks = leaderboardToCsv(ascending, ranks)
+      .split('\r\n')
+      .slice(1)
+      .map((line) => line.split(',').slice(0, 2));
+    expect(csvRanks).toEqual([['4', 'carol'], ['2', 'Alice'], ['2', 'bob'], ['1', 'dave']]);
+
+    const json = JSON.parse(leaderboardToJson(ascending, ranks)) as { rank: number }[];
+    expect(json.map(({ rank }) => rank)).toEqual([4, 2, 2, 1]);
+  });
+
+  it('falls back to the position for an entry missing from the ranks', () => {
+    const rows = toLeaderboardExportRows(ascending.slice(0, 2), new Map([['carol', 7]]));
+    expect(rows.map(({ rank }) => rank)).toEqual([7, 2]);
   });
 });
 

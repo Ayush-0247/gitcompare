@@ -228,6 +228,8 @@ export function useLeaderboard(initialQuery?: Partial<LeaderboardQueryState>) {
       comparison = String(valA).localeCompare(String(valB));
     }
 
+    // Ties stay in A-Z order in both directions, the same order the ranks use.
+    if (comparison === 0) return a.username.localeCompare(b.username);
     return sortDirection === 'asc' ? comparison : -comparison;
   });
 

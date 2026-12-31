@@ -221,7 +221,7 @@ function LeaderboardContent() {
     if (format === 'csv') {
       downloadTextFile(
         leaderboardExportFilename('csv'),
-        leaderboardToCsv(savedEntries),
+        leaderboardToCsv(savedEntries, ranks),
         'text/csv;charset=utf-8'
       );
       return;
@@ -229,7 +229,7 @@ function LeaderboardContent() {
 
     downloadTextFile(
       leaderboardExportFilename('json'),
-      leaderboardToJson(savedEntries),
+      leaderboardToJson(savedEntries, ranks),
       'application/json;charset=utf-8'
     );
   };

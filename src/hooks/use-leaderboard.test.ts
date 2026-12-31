@@ -63,6 +63,18 @@ describe('useLeaderboard', () => {
     expect(usernames(result.current.entries)).toEqual(['alpha', 'Bravo', 'zephyr']);
   });
 
+  it('orders tied entries by username in both directions, whatever the saved order', () => {
+    const ties = [entry('mike', 50, 1), entry('Charlie', 50, 2), entry('top', 90, 3), entry('alpha', 50, 4)];
+    for (const saved of [ties, [...ties].reverse()]) {
+      seed(saved);
+      const { result, unmount } = renderHook(() => useLeaderboard());
+      expect(usernames(result.current.savedEntries)).toEqual(['top', 'alpha', 'Charlie', 'mike']);
+      act(() => result.current.toggleSortDirection());
+      expect(usernames(result.current.savedEntries)).toEqual(['alpha', 'Charlie', 'mike', 'top']);
+      unmount();
+    }
+  });
+
   it('filters with trimmed case-insensitive queries without modifying the saved list', () => {
     seed();
     const { result } = renderHook(() => useLeaderboard());

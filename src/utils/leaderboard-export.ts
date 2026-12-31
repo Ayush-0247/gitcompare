@@ -29,15 +29,25 @@ export function escapeCsvField(value: string | number): string {
   return text;
 }
 
-export function toLeaderboardExportRows(entries: LeaderboardEntry[]): LeaderboardExportRow[] {
+/**
+ * `ranks` is keyed by lower-cased username, as returned by `computeLeaderboardRanks`.
+ * Entries without a rank there are numbered by their position.
+ */
+export function toLeaderboardExportRows(
+  entries: LeaderboardEntry[],
+  ranks?: Map<string, number>,
+): LeaderboardExportRow[] {
   return entries.map((entry, index) => ({
-    rank: index + 1,
+    rank: ranks?.get(entry.username.toLowerCase()) ?? index + 1,
     ...entry,
   }));
 }
 
-export function leaderboardToCsv(entries: LeaderboardEntry[]): string {
-  const rows = toLeaderboardExportRows(entries);
+export function leaderboardToCsv(
+  entries: LeaderboardEntry[],
+  ranks?: Map<string, number>,
+): string {
+  const rows = toLeaderboardExportRows(entries, ranks);
   const header = CSV_HEADERS.join(',');
   const body = rows.map((row) =>
     CSV_HEADERS.map((key) => escapeCsvField(row[key])).join(',')
@@ -45,8 +55,11 @@ export function leaderboardToCsv(entries: LeaderboardEntry[]): string {
   return [header, ...body].join('\r\n');
 }
 
-export function leaderboardToJson(entries: LeaderboardEntry[]): string {
-  return JSON.stringify(toLeaderboardExportRows(entries), null, 2);
+export function leaderboardToJson(
+  entries: LeaderboardEntry[],
+  ranks?: Map<string, number>,
+): string {
+  return JSON.stringify(toLeaderboardExportRows(entries, ranks), null, 2);
 }
 
 export function downloadTextFile(filename: string, content: string, mimeType: string) {
