@@ -1,6 +1,9 @@
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import html2canvas from 'html2canvas';
+import jsPDF from 'jspdf';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeProfile } from '@/test/factories';
 import type { ComparisonResult } from '@/types/comparison';
 
@@ -264,7 +267,7 @@ describe('CompareView', () => {
     expect(props.compare).toHaveBeenCalledWith('octo', 'hubot');
     expect(props.reset).not.toHaveBeenCalled();
 
-    // Re-open the launcher on this pair. useState slots: statusMessage is 0,
+    // Re-open the launcher on this pair. useState slots: status is 0,
     // the launcher pair key 1, exportingPdf 2.
     hookState.values[1] = JSON.stringify(['OctoCat', 'Hubot']);
 
@@ -282,3 +285,83 @@ describe('CompareView', () => {
   });
 });
 
+describe('CompareView toolbar', () => {
+  const STATUS_TIMEOUT = 3000;
+
+  function renderToolbar() {
+    render(createElement(CompareView, makeHookProps(makeComparison('OctoCat', 'Hubot'))));
+    const toolbar = screen.getByRole('button', { name: 'Download PDF' }).parentElement as HTMLElement;
+    const click = (name: string) => fireEvent.click(within(toolbar).getByRole('button', { name }));
+    return { toolbar, click };
+  }
+
+  beforeEach(() => {
+    hookState.active = false;
+    currentSearchParams = new URLSearchParams('user1=OctoCat&user2=Hubot');
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('gives every toolbar button type="button" and a visible focus ring', () => {
+    const buttons = within(renderToolbar().toolbar).getAllByRole('button');
+    expect(buttons).toHaveLength(8);
+    for (const button of buttons) {
+      expect.soft(button.getAttribute('type'), button.textContent ?? '').toBe('button');
+      expect.soft(button.className, button.textContent ?? '').toContain('focus-visible:ring-2');
+    }
+  });
+
+  it('keeps a repeated message for its full time and announces it again', () => {
+    const { click } = renderToolbar();
+    click('Save to Leaderboard');
+    const first = screen.getByText('Users added to leaderboard!');
+    expect(first.closest('[role="status"]')).not.toBeNull();
+
+    act(() => vi.advanceTimersByTime(STATUS_TIMEOUT - 500));
+    click('Save to Leaderboard');
+    // A new element, so screen readers announce the same text a second time.
+    expect(screen.getByText('Users added to leaderboard!')).not.toBe(first);
+
+    act(() => vi.advanceTimersByTime(STATUS_TIMEOUT - 1));
+    expect(screen.queryByText('Users added to leaderboard!')).not.toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByText('Users added to leaderboard!')).toBeNull();
+  });
+
+  it('announces the PDF download only after the file is saved', async () => {
+    const save = vi.fn();
+    vi.mocked(html2canvas).mockResolvedValue({ width: 100, height: 100 } as HTMLCanvasElement);
+    vi.mocked(jsPDF).mockImplementation(function () {
+      return {
+        save, addPage: vi.fn(), addImage: vi.fn(), rect: vi.fn(), text: vi.fn(),
+        setFillColor: vi.fn(), setFontSize: vi.fn(), setTextColor: vi.fn(),
+      } as unknown as jsPDF;
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,');
+
+    const { click } = renderToolbar();
+    click('Download PDF');
+    expect(screen.queryByText('PDF report downloaded!')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(save).toHaveBeenCalledWith('gitcompare-OctoCat-vs-Hubot.pdf');
+    expect(screen.queryByText('PDF report downloaded!')).not.toBeNull();
+  });
+
+  it('reports a failed PDF export instead of a download', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(html2canvas).mockRejectedValue(new Error('canvas failed'));
+    const { click } = renderToolbar();
+    click('Download PDF');
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+    expect(screen.queryByText('PDF report downloaded!')).toBeNull();
+    expect(screen.queryByText('Failed to export PDF. Please try again.')).not.toBeNull();
+  });
+});

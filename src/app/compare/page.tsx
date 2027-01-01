@@ -65,7 +65,9 @@ export function CompareView({
   const router = useRouter();
   const user1 = searchParams.get('user1')?.trim() ?? '';
   const user2 = searchParams.get('user2')?.trim() ?? '';
-  const [statusMessage, setStatusMessage] = useState<string>('');
+  // A new id per message, so repeating the same text restarts the timer and is announced again.
+  const [status, setStatus] = useState({ id: 0, message: '' });
+  const setStatusMessage = (message: string) => setStatus(prev => ({ id: prev.id + 1, message }));
   const [launcherPairKey, setLauncherPairKey] = useState<string | null>(null);
 
   const { add } = useLeaderboard();
@@ -86,13 +88,13 @@ export function CompareView({
   }, [user1, user2, compare, reset]);
 
   useEffect(() => {
-    if (statusMessage !== '') {
+    if (status.message !== '') {
       const timer = setTimeout(() => {
-        setStatusMessage('');
+        setStatus(prev => ({ ...prev, message: '' }));
       }, 3000);
       return () => clearTimeout(timer);
     }
-  }, [statusMessage]);
+  }, [status]);
 
   const handleAddToLeaderboard = () => {
     if (!result) return;
@@ -183,6 +185,7 @@ export function CompareView({
       const loginA = safeFilenamePart(result.userA.user.login);
       const loginB = safeFilenamePart(result.userB.user.login);
       pdf.save(`gitcompare-${loginA}-vs-${loginB}.pdf`);
+      setStatusMessage('PDF report downloaded!');
     } catch (err) {
       console.error('Failed to export PDF:', err);
       setStatusMessage('Failed to export PDF. Please try again.');
@@ -323,8 +326,9 @@ export function CompareView({
             />
           </button>
           <button
+            type="button"
             onClick={handleAddToLeaderboard}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-card/60 px-4 py-2 text-sm font-semibold hover:bg-card transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-card/60 px-4 py-2 text-sm font-semibold hover:bg-card transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <Plus className="h-4 w-4" /> Save to Leaderboard
           </button>
@@ -338,7 +342,7 @@ export function CompareView({
           </button>
           {(['md', 'json', 'csv'] as const).map(format => (
             <button key={format} type="button" onClick={() => handleExportText(format)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-card/60 px-4 py-2 text-sm font-semibold hover:bg-card transition-colors">
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-card/60 px-4 py-2 text-sm font-semibold hover:bg-card transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background">
               <Download className="h-4 w-4" /> Export {TEXT_EXPORT_LABELS[format]}
             </button>
           ))}
@@ -346,7 +350,7 @@ export function CompareView({
             type="button"
             onClick={handleExportPDF}
             disabled={exportingPdf}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-purple-600 px-4 py-2 text-sm font-semibold text-white transition-all hover:shadow-lg hover:shadow-indigo-500/25 hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-purple-600 px-4 py-2 text-sm font-semibold text-white transition-all hover:shadow-lg hover:shadow-indigo-500/25 hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <Download className="h-4 w-4" /> {exportingPdf ? 'Exporting PDF...' : 'Download PDF'}
           </button>
@@ -367,10 +371,10 @@ export function CompareView({
         </div>
       )}
 
-      <div aria-live="polite">
-        {statusMessage !== '' && (
-          <p className="text-sm text-muted-foreground border border-border dark:border-white/10 rounded-lg px-4 py-2 w-fit bg-muted">
-            {statusMessage}
+      <div role="status" aria-live="polite">
+        {status.message !== '' && (
+          <p key={status.id} className="text-sm text-muted-foreground border border-border dark:border-white/10 rounded-lg px-4 py-2 w-fit bg-muted">
+            {status.message}
           </p>
         )}
       </div>
